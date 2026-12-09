@@ -12,10 +12,13 @@ import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.WindowManager
+import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import android.widget.TextView
 
@@ -23,10 +26,10 @@ class OverlayService : Service() {
 
     private lateinit var wm: WindowManager
     private var web: WebView? = null
-    private var fab: TextView? = null
+    private var gear: TextView? = null
     private lateinit var webParams: WindowManager.LayoutParams
-    private lateinit var fabParams: WindowManager.LayoutParams
-    private var touchable = true
+    private lateinit var gearParams: WindowManager.LayoutParams
+    private val handler = Handler(Looper.getMainLooper())
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -62,6 +65,24 @@ class OverlayService : Service() {
         }
     }
 
+    inner class Bridge {
+        @JavascriptInterface
+        fun setTouchable(v: Boolean) {
+            handler.post { applyTouchable(v) }
+        }
+    }
+
+    private fun applyTouchable(v: Boolean) {
+        webParams.flags = if (v) {
+            webParams.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
+        } else {
+            webParams.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+        }
+        web?.let {
+            try { wm.updateViewLayout(it, webParams) } catch (_: Exception) {}
+        }
+    }
+
     @SuppressLint("SetJavaScriptEnabled", "ClickableViewAccessibility")
     private fun createOverlay() {
         wm = getSystemService(WINDOW_SERVICE) as WindowManager
@@ -76,80 +97,62 @@ class OverlayService : Service() {
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
                 WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             PixelFormat.TRANSLUCENT
-        )
+        ).apply { alpha = 0.8f }
         val w = WebView(this).apply {
             setBackgroundColor(Color.TRANSPARENT)
             settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            addJavascriptInterface(Bridge(), "Android")
             loadUrl("file:///android_asset/overlay.html")
         }
         web = w
         wm.addView(w, webParams)
 
-        val size = (48 * density).toInt()
-        fabParams = WindowManager.LayoutParams(
+        val size = (36 * density).toInt()
+        gearParams = WindowManager.LayoutParams(
             size, size, type,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             PixelFormat.TRANSLUCENT
         ).apply {
-            gravity = Gravity.TOP or Gravity.START
-            x = 0
-            y = (300 * density).toInt()
+            gravity = Gravity.TOP or Gravity.END
+            x = (8 * density).toInt()
+            y = (40 * density).toInt()
         }
-        val f = TextView(this).apply {
-            text = "✏"
-            textSize = 20f
+        val g = TextView(this).apply {
+            text = "⚙"
+            textSize = 18f
             gravity = Gravity.CENTER
-            setTextColor(Color.WHITE)
+            setTextColor(0xE6FFFFFF.toInt())
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
-                setColor(0xCC2563EB.toInt())
+                setColor(0x66000000)
+                setStroke((1 * density).toInt().coerceAtLeast(1), 0x59FFFFFF)
             }
         }
-        var downX = 0f; var downY = 0f
-        var startX = 0; var startY = 0
-        var downTime = 0L; var moved = false
-        f.setOnTouchListener { _, e ->
+        var downTime = 0L
+        g.setOnTouchListener { _, e ->
             when (e.action) {
-                MotionEvent.ACTION_DOWN -> {
-                    downX = e.rawX; downY = e.rawY
-                    startX = fabParams.x; startY = fabParams.y
-                    downTime = System.currentTimeMillis(); moved = false
-                }
-                MotionEvent.ACTION_MOVE -> {
-                    val dx = e.rawX - downX; val dy = e.rawY - downY
-                    if (Math.abs(dx) > 10 * density || Math.abs(dy) > 10 * density) moved = true
-                    if (moved) {
-                        fabParams.x = startX + dx.toInt()
-                        fabParams.y = startY + dy.toInt()
-                        wm.updateViewLayout(f, fabParams)
+                MotionEvent.ACTION_DOWN -> downTime = System.currentTimeMillis()
+                MotionEvent.ACTION_UP -> {
+                    if (System.currentTimeMillis() - downTime > 700) {
+                        stopSelf()
+                    } else {
+                        web?.evaluateJavascript("window.togglePanel&&window.togglePanel()", null)
                     }
-                }
-                MotionEvent.ACTION_UP -> if (!moved) {
-                    if (System.currentTimeMillis() - downTime > 700) stopSelf() else toggleTouchable()
                 }
             }
             true
         }
-        fab = f
-        wm.addView(f, fabParams)
-    }
-
-    private fun toggleTouchable() {
-        touchable = !touchable
-        webParams.flags = if (touchable) {
-            webParams.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
-        } else {
-            webParams.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
-        }
-        web?.let { wm.updateViewLayout(it, webParams) }
-        fab?.text = if (touchable) "✏" else "👆"
+        gear = g
+        wm.addView(g, gearParams)
     }
 
     override fun onDestroy() {
+        handler.removeCallbacksAndMessages(null)
         try { web?.let { wm.removeView(it); it.destroy() } } catch (_: Exception) {}
-        try { fab?.let { wm.removeView(it) } } catch (_: Exception) {}
-        web = null; fab = null
+        try { gear?.let { wm.removeView(it) } } catch (_: Exception) {}
+        web = null; gear = null
         super.onDestroy()
     }
 
