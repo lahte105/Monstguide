@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-<title>モンスト軌道アシスタント β7 (overlay)</title>
+<title>モンスト軌道アシスタント β8 (overlay)</title>
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;background:transparent;overflow:hidden;color:#fff;font-family:system-ui,sans-serif;user-select:none}
@@ -40,7 +40,7 @@ canvas{position:fixed;left:0;top:0;width:100%;height:100%;touch-action:none;back
 </section>
 <script>
 (()=>{
-const $=id=>document.getElementById(id),c=$('game'),ctx=c.getContext('2d'),H=800,KEY='monst_overlay_v7',MIN=180,CHAR_RATIO=0.107;
+const $=id=>document.getElementById(id),c=$('game'),ctx=c.getContext('2d'),H=800,KEY='monst_overlay_v7',MIN=180,CHAR_RATIO=0.125,LINE=1.8;
 let W=450,S=1,K=1;
 let x=0,y=0,a=-60*Math.PI/180,n=5,wall={x:0,y:0,w:0,h:0},drag=null,visible=true,edge='t',pass=false,open=false;
 const clamp=(v,l,h)=>Math.max(l,Math.min(h,v)),rad=()=>wall.w*CHAR_RATIO/2,lw=px=>px/K;
@@ -75,21 +75,22 @@ function edgeLine(e){
  if(e==='l')return[wall.x,wall.y,wall.x,wall.y+wall.h];
  return[wall.x+wall.w,wall.y,wall.x+wall.w,wall.y+wall.h];
 }
+function ln(color,px){ctx.strokeStyle='rgba(255,255,255,.9)';ctx.lineWidth=lw(px+3);ctx.stroke();ctx.strokeStyle=color;ctx.lineWidth=lw(px);ctx.stroke()}
 function draw(){
  ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,c.width,c.height);ctx.setTransform(S,0,0,S,0,0);
- ctx.strokeStyle='rgba(56,189,248,.9)';ctx.lineWidth=lw(1);ctx.strokeRect(wall.x,wall.y,wall.w,wall.h);
- if(open){const l=edgeLine(edge);ctx.beginPath();ctx.moveTo(l[0],l[1]);ctx.lineTo(l[2],l[3]);ctx.strokeStyle='#facc15';ctx.lineWidth=lw(2.5);ctx.stroke()}
+ ctx.beginPath();ctx.rect(wall.x,wall.y,wall.w,wall.h);ln('#000',LINE);
+ if(open){const l=edgeLine(edge);ctx.beginPath();ctx.moveTo(l[0],l[1]);ctx.lineTo(l[2],l[3]);ln('#ef4444',LINE*2.2)}
  if(visible){
   const p=path();
   ctx.beginPath();p.forEach((v,i)=>i?ctx.lineTo(v[0],v[1]):ctx.moveTo(v[0],v[1]));
-  ctx.strokeStyle='#facc15';ctx.lineWidth=lw(1.2);ctx.setLineDash([lw(5),lw(4)]);ctx.stroke();ctx.setLineDash([]);
-  p.slice(1,-1).forEach(v=>{ctx.beginPath();ctx.arc(v[0],v[1],lw(2),0,Math.PI*2);ctx.fillStyle='#fb923c';ctx.fill()});
+  ctx.setLineDash([lw(8),lw(6)]);ln('#000',LINE);ctx.setLineDash([]);
+  p.slice(1,-1).forEach(v=>{ctx.beginPath();ctx.arc(v[0],v[1],lw(3.5),0,Math.PI*2);ctx.fillStyle='#000';ctx.fill();ctx.strokeStyle='#fff';ctx.lineWidth=lw(1.5);ctx.stroke()});
  }
  const r=rad(),d=r+lw(40),hx=x+Math.cos(a)*d,hy=y+Math.sin(a)*d;
- ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(hx,hy);ctx.strokeStyle='rgba(255,255,255,.8)';ctx.lineWidth=lw(1);ctx.stroke();
- ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fillStyle='rgba(251,146,60,.14)';ctx.fill();ctx.strokeStyle='#fb923c';ctx.lineWidth=lw(1.2);ctx.stroke();
- ctx.beginPath();ctx.arc(x,y,lw(2),0,Math.PI*2);ctx.fillStyle='#fff';ctx.fill();
- ctx.beginPath();ctx.arc(hx,hy,lw(7),0,Math.PI*2);ctx.fillStyle='rgba(250,204,21,.25)';ctx.fill();ctx.strokeStyle='#facc15';ctx.lineWidth=lw(1.2);ctx.stroke();
+ ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(hx,hy);ln('#000',LINE*.8);
+ ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fillStyle='rgba(251,146,60,.2)';ctx.fill();ln('#ea580c',LINE);
+ ctx.beginPath();ctx.arc(x,y,lw(2.5),0,Math.PI*2);ctx.fillStyle='#000';ctx.fill();ctx.strokeStyle='#fff';ctx.lineWidth=lw(1);ctx.stroke();
+ ctx.beginPath();ctx.arc(hx,hy,lw(8),0,Math.PI*2);ctx.fillStyle='rgba(250,204,21,.6)';ctx.fill();ln('#000',LINE);
 }
 function point(e){const b=c.getBoundingClientRect();return{x:(e.clientX-b.left)*W/b.width,y:(e.clientY-b.top)*H/b.height}}
 function applyTouch(){try{Android.setTouchable(!(pass&&!open))}catch(e){}}
