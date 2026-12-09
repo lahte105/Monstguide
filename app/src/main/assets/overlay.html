@@ -3,103 +3,131 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-<title>モンスト軌道アシスタント β4 (overlay)</title>
+<title>モンスト軌道アシスタント β7 (overlay)</title>
 <style>
-*{box-sizing:border-box}
-html,body{margin:0;height:100%;background:transparent;overflow:hidden;color:#f3f4f6;font-family:system-ui,sans-serif}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:transparent;overflow:hidden;color:#fff;font-family:system-ui,sans-serif;user-select:none}
 canvas{position:fixed;left:0;top:0;width:100%;height:100%;touch-action:none;background:transparent}
-button{flex:1;padding:11px;border:1px solid #475569;border-radius:9px;background:#1e293b;color:white;font-size:14px}
-button.active{background:#2563eb;border-color:#2563eb}
-#gear{position:fixed;top:8px;right:8px;width:44px;height:44px;flex:none;padding:0;border-radius:50%;font-size:20px;background:rgba(30,41,59,.85)}
-#panel{position:fixed;left:8px;right:8px;bottom:8px;display:none;max-height:70%;overflow:auto;background:rgba(30,41,59,.94);padding:12px;border-radius:12px;flex-direction:column;gap:10px}
+#panel{position:fixed;left:10px;right:10px;bottom:10px;display:none;flex-direction:column;gap:10px;max-height:75%;overflow:auto;padding:12px;background:rgba(18,22,31,.94);border:.5px solid rgba(255,255,255,.14);border-radius:12px}
 #panel.open{display:flex}
-nav,.actions{display:flex;gap:8px}
-label{display:flex;justify-content:space-between;font-size:14px}
-input{width:100%;accent-color:#60a5fa}
-#status{font-size:12px;color:#cbd5e1}
+.seg{display:flex;height:32px;border:.5px solid rgba(255,255,255,.22);border-radius:8px;overflow:hidden}
+.seg button{flex:1;border:0;border-left:.5px solid rgba(255,255,255,.22);background:transparent;color:rgba(255,255,255,.65);font-size:13px;padding:0}
+.seg button:first-child{border-left:0}
+.seg button.on{background:rgba(255,255,255,.16);color:#fff}
+.cap{font-size:12px;color:rgba(255,255,255,.55);margin-bottom:6px}
+.grid4{display:flex;gap:6px}
+.grid4 button,.sq{height:30px;border:.5px solid rgba(255,255,255,.22);border-radius:8px;background:transparent;color:rgba(255,255,255,.85);font-size:13px;padding:0;touch-action:manipulation}
+.grid4 button{flex:1}
+.brow{display:flex;align-items:center;justify-content:space-between;font-size:13px;color:rgba(255,255,255,.85)}
+.bctl{display:flex;align-items:center;gap:12px}
+.sq{width:32px;height:32px;font-size:18px;line-height:1}
+#bval{min-width:18px;text-align:center;font-size:15px;font-weight:500;color:#fff}
+.links{display:flex;justify-content:space-between}
+.links button{border:0;background:transparent;color:rgba(255,255,255,.55);font-size:12px;padding:4px 0}
 </style>
 </head>
 <body>
 <canvas id="game"></canvas>
-<button id="gear">⚙</button>
 <section id="panel">
-<nav><button id="aim" class="active">ショット操作</button><button id="wallmode">壁を調整</button></nav>
-<div id="status">円の内側をドラッグ＝キャラクター移動。円の外側をドラッグ＝角度変更。</div>
-<label>ショット角度 <strong id="angleText">-31°</strong></label>
-<input id="angle" type="range" min="-180" max="180" value="-31">
-<label>キャラクター円の大きさ <strong id="sizeText">76</strong></label>
-<input id="size" type="range" min="30" max="150" value="76">
-<label>壁反射回数 <strong id="bounceText">8</strong></label>
-<input id="bounce" type="range" min="0" max="20" value="8">
-<div class="actions"><button id="reset">リセット</button><button id="clear">軌道消去</button></div>
+<div class="seg"><button id="mAssist" class="on">補助線</button><button id="mPass">画面操作</button></div>
+<div>
+<div class="cap">壁の調整</div>
+<div class="seg" id="edges" style="height:30px"><button data-e="t" class="on">上</button><button data-e="b">下</button><button data-e="l">左</button><button data-e="r">右</button></div>
+</div>
+<div class="grid4" id="nudge"><button data-d="-5">−5</button><button data-d="-1">−1</button><button data-d="1">＋1</button><button data-d="5">＋5</button></div>
+<div class="brow"><span>反射数</span><div class="bctl"><button class="sq" id="bm">−</button><span id="bval">5</span><button class="sq" id="bp">＋</button></div></div>
+<div class="links"><button id="reset">リセット</button><button id="clear">軌道を消す</button></div>
 </section>
 <script>
 (()=>{
-const $=id=>document.getElementById(id),c=$('game'),ctx=c.getContext('2d'),H=800;
-let W=450,S=1;
-let x=0,y=0,a=-31*Math.PI/180,r=38,n=8,wall={x:0,y:0,w:0,h:0},mode='aim',drag=null,visible=true;
-const clamp=(v,l,h)=>Math.max(l,Math.min(h,v)),deg=()=>Math.round(a*180/Math.PI);
+const $=id=>document.getElementById(id),c=$('game'),ctx=c.getContext('2d'),H=800,KEY='monst_overlay_v7',MIN=180,CHAR_RATIO=0.107;
+let W=450,S=1,K=1;
+let x=0,y=0,a=-60*Math.PI/180,n=5,wall={x:0,y:0,w:0,h:0},drag=null,visible=true,edge='t',pass=false,open=false;
+const clamp=(v,l,h)=>Math.max(l,Math.min(h,v)),rad=()=>wall.w*CHAR_RATIO/2,lw=px=>px/K;
+function save(){try{localStorage.setItem(KEY,JSON.stringify({W,wall,x,y,a,n}))}catch(e){}}
+function load(){try{const s=JSON.parse(localStorage.getItem(KEY)||'null');if(!s||s.W!==W)return false;wall=s.wall;x=s.x;y=s.y;a=s.a;n=s.n;return true}catch(e){return false}}
 function fit(){
  const dpr=window.devicePixelRatio||1,pw=innerWidth,ph=innerHeight;
- W=Math.round(H*pw/ph);S=ph*dpr/H;
+ W=Math.round(H*pw/ph);S=ph*dpr/H;K=ph/H;
  c.width=Math.round(pw*dpr);c.height=Math.round(ph*dpr);
 }
 function defaults(){
  const m=Math.round(Math.min(W,H)*.08);
  wall={x:m,y:m,w:W-2*m,h:H-2*m};x=W/2;y=H/2;
 }
+function syncUI(){$('bval').textContent=n}
+function fixChar(){x=clamp(x,wall.x,wall.x+wall.w);y=clamp(y,wall.y,wall.y+wall.h)}
 function path(){
+ const b=wall;
  let px=x,py=y,dx=Math.cos(a),dy=Math.sin(a),out=[[px,py]];
  for(let i=0;i<n+1;i++){
-  let tx=dx>0?(wall.x+wall.w-px)/dx:dx<0?(wall.x-px)/dx:Infinity;
-  let ty=dy>0?(wall.y+wall.h-py)/dy:dy<0?(wall.y-py)/dy:Infinity;
+  let tx=dx>0?(b.x+b.w-px)/dx:dx<0?(b.x-px)/dx:Infinity;
+  let ty=dy>0?(b.y+b.h-py)/dy:dy<0?(b.y-py)/dy:Infinity;
   let t=Math.min(tx,ty);if(!isFinite(t)||t<.01)break;
   px+=dx*t;py+=dy*t;out.push([px,py]);
   if(tx<ty)dx=-dx;else dy=-dy;
   px+=dx*.1;py+=dy*.1;
  }return out;
 }
+function edgeLine(e){
+ if(e==='t')return[wall.x,wall.y,wall.x+wall.w,wall.y];
+ if(e==='b')return[wall.x,wall.y+wall.h,wall.x+wall.w,wall.y+wall.h];
+ if(e==='l')return[wall.x,wall.y,wall.x,wall.y+wall.h];
+ return[wall.x+wall.w,wall.y,wall.x+wall.w,wall.y+wall.h];
+}
 function draw(){
  ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,c.width,c.height);ctx.setTransform(S,0,0,S,0,0);
- ctx.strokeStyle='rgba(148,163,184,.7)';ctx.lineWidth=4;ctx.strokeRect(wall.x,wall.y,wall.w,wall.h);
- if(visible){let p=path();ctx.beginPath();p.forEach((v,i)=>i?ctx.lineTo(...v):ctx.moveTo(...v));ctx.strokeStyle='#facc15';ctx.lineWidth=5;ctx.setLineDash([12,9]);ctx.stroke();ctx.setLineDash([]);p.slice(1).forEach(v=>{ctx.beginPath();ctx.arc(v[0],v[1],8,0,Math.PI*2);ctx.fillStyle='#fb923c';ctx.fill()})}
- let hx=x+Math.cos(a)*145,hy=y+Math.sin(a)*145;
- ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(hx,hy);ctx.strokeStyle='white';ctx.lineWidth=5;ctx.stroke();
- ctx.beginPath();ctx.moveTo(hx,hy);ctx.lineTo(hx-Math.cos(a-.45)*23,hy-Math.sin(a-.45)*23);ctx.lineTo(hx-Math.cos(a+.45)*23,hy-Math.sin(a+.45)*23);ctx.closePath();ctx.fillStyle='white';ctx.fill();
- ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fillStyle='rgba(249,115,22,.25)';ctx.fill();ctx.strokeStyle='#fb923c';ctx.lineWidth=5;ctx.stroke();
- ctx.beginPath();ctx.arc(x,y,7,0,Math.PI*2);ctx.fillStyle='white';ctx.fill();
- ctx.beginPath();ctx.arc(hx,hy,19,0,Math.PI*2);ctx.fillStyle='#facc15';ctx.fill();ctx.strokeStyle='#111827';ctx.lineWidth=4;ctx.stroke();
- if(mode==='wall')[[wall.x,wall.y],[wall.x+wall.w,wall.y],[wall.x,wall.y+wall.h],[wall.x+wall.w,wall.y+wall.h]].forEach(v=>{ctx.beginPath();ctx.arc(v[0],v[1],15,0,Math.PI*2);ctx.fillStyle='#38bdf8';ctx.fill()});
- $('angleText').textContent=deg()+'°';$('angle').value=deg();
-}
-function point(e){let b=c.getBoundingClientRect();return{x:(e.clientX-b.left)*W/b.width,y:(e.clientY-b.top)*H/b.height}}
-c.addEventListener('pointerdown',e=>{
- let p=point(e);c.setPointerCapture(e.pointerId);
- if(mode==='wall'){
-  let cs=[['tl',wall.x,wall.y],['tr',wall.x+wall.w,wall.y],['bl',wall.x,wall.y+wall.h],['br',wall.x+wall.w,wall.y+wall.h]],k=cs.find(v=>Math.hypot(p.x-v[1],p.y-v[2])<30);
-  if(k)drag={type:'corner',name:k[0]};else if(p.x>wall.x&&p.x<wall.x+wall.w&&p.y>wall.y&&p.y<wall.y+wall.h)drag={type:'move',ox:p.x-wall.x,oy:p.y-wall.y};return;
+ ctx.strokeStyle='rgba(56,189,248,.9)';ctx.lineWidth=lw(1);ctx.strokeRect(wall.x,wall.y,wall.w,wall.h);
+ if(open){const l=edgeLine(edge);ctx.beginPath();ctx.moveTo(l[0],l[1]);ctx.lineTo(l[2],l[3]);ctx.strokeStyle='#facc15';ctx.lineWidth=lw(2.5);ctx.stroke()}
+ if(visible){
+  const p=path();
+  ctx.beginPath();p.forEach((v,i)=>i?ctx.lineTo(v[0],v[1]):ctx.moveTo(v[0],v[1]));
+  ctx.strokeStyle='#facc15';ctx.lineWidth=lw(1.2);ctx.setLineDash([lw(5),lw(4)]);ctx.stroke();ctx.setLineDash([]);
+  p.slice(1,-1).forEach(v=>{ctx.beginPath();ctx.arc(v[0],v[1],lw(2),0,Math.PI*2);ctx.fillStyle='#fb923c';ctx.fill()});
  }
- drag=Math.hypot(p.x-x,p.y-y)<=r+5?{type:'char'}:{type:'angle'};visible=true;
+ const r=rad(),d=r+lw(40),hx=x+Math.cos(a)*d,hy=y+Math.sin(a)*d;
+ ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(hx,hy);ctx.strokeStyle='rgba(255,255,255,.8)';ctx.lineWidth=lw(1);ctx.stroke();
+ ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fillStyle='rgba(251,146,60,.14)';ctx.fill();ctx.strokeStyle='#fb923c';ctx.lineWidth=lw(1.2);ctx.stroke();
+ ctx.beginPath();ctx.arc(x,y,lw(2),0,Math.PI*2);ctx.fillStyle='#fff';ctx.fill();
+ ctx.beginPath();ctx.arc(hx,hy,lw(7),0,Math.PI*2);ctx.fillStyle='rgba(250,204,21,.25)';ctx.fill();ctx.strokeStyle='#facc15';ctx.lineWidth=lw(1.2);ctx.stroke();
+}
+function point(e){const b=c.getBoundingClientRect();return{x:(e.clientX-b.left)*W/b.width,y:(e.clientY-b.top)*H/b.height}}
+function applyTouch(){try{Android.setTouchable(!(pass&&!open))}catch(e){}}
+function setPass(v){pass=v;$('mAssist').classList.toggle('on',!v);$('mPass').classList.toggle('on',v);applyTouch();draw()}
+function setEdge(e){edge=e;document.querySelectorAll('#edges button').forEach(b=>b.classList.toggle('on',b.dataset.e===e));draw()}
+function nudge(d){
+ const w={x:wall.x,y:wall.y,w:wall.w,h:wall.h};
+ if(edge==='t'){w.y+=d;w.h-=d}else if(edge==='b'){w.h+=d}else if(edge==='l'){w.x+=d;w.w-=d}else{w.w+=d}
+ if(w.w>=MIN&&w.h>=MIN){wall=w;fixChar();save()}
+ draw();
+}
+window.togglePanel=()=>{open=!open;$('panel').classList.toggle('open',open);applyTouch();draw()};
+c.addEventListener('pointerdown',e=>{
+ if(pass)return;
+ const p=point(e);c.setPointerCapture(e.pointerId);
+ drag=Math.hypot(p.x-x,p.y-y)<=rad()+lw(8)?{type:'char'}:{type:'angle'};visible=true;
 });
 c.addEventListener('pointermove',e=>{
- if(!drag)return;let p=point(e);
+ if(!drag)return;const p=point(e);
  if(drag.type==='char'){x=clamp(p.x,wall.x,wall.x+wall.w);y=clamp(p.y,wall.y,wall.y+wall.h)}
- if(drag.type==='angle')a=Math.atan2(p.y-y,p.x-x);
- if(drag.type==='move'){wall.x=clamp(p.x-drag.ox,10,W-wall.w-10);wall.y=clamp(p.y-drag.oy,10,H-wall.h-10)}
- if(drag.type==='corner'){let right=wall.x+wall.w,bottom=wall.y+wall.h;if(drag.name.includes('l')){wall.x=Math.min(p.x,right-180);wall.w=right-wall.x}if(drag.name.includes('r'))wall.w=Math.max(180,p.x-wall.x);if(drag.name.includes('t')){wall.y=Math.min(p.y,bottom-180);wall.h=bottom-wall.y}if(drag.name.includes('b'))wall.h=Math.max(180,p.y-wall.y)}
+ else a=Math.atan2(p.y-y,p.x-x);
  draw();
 });
-['pointerup','pointercancel'].forEach(ev=>c.addEventListener(ev,()=>drag=null));
-$('gear').onclick=()=>$('panel').classList.toggle('open');
-$('angle').oninput=e=>{a=Number(e.target.value)*Math.PI/180;visible=true;draw()};
-$('size').oninput=e=>{r=Number(e.target.value)/2;$('sizeText').textContent=e.target.value;draw()};
-$('bounce').oninput=e=>{n=Number(e.target.value);$('bounceText').textContent=n;draw()};
-$('aim').onclick=()=>{mode='aim';$('aim').classList.add('active');$('wallmode').classList.remove('active');$('status').textContent='円の内側＝キャラクター移動。円の外側＝角度変更。';draw()};
-$('wallmode').onclick=()=>{mode='wall';$('wallmode').classList.add('active');$('aim').classList.remove('active');$('status').textContent='壁の内側をドラッグして移動。青い四隅をドラッグして大きさを変更。(ゲームの壁に合わせる)';draw()};
+['pointerup','pointercancel'].forEach(ev=>c.addEventListener(ev,()=>{if(drag){save();draw()}drag=null}));
+$('mAssist').onclick=()=>setPass(false);
+$('mPass').onclick=()=>setPass(true);
+document.querySelectorAll('#edges button').forEach(b=>b.onclick=()=>setEdge(b.dataset.e));
+document.querySelectorAll('#nudge button').forEach(b=>{
+ let t1,t2;const stop=()=>{clearTimeout(t1);clearInterval(t2)};
+ b.addEventListener('pointerdown',e=>{e.preventDefault();const d=Number(b.dataset.d);nudge(d);t1=setTimeout(()=>{t2=setInterval(()=>nudge(d),70)},400)});
+ ['pointerup','pointerleave','pointercancel'].forEach(ev=>b.addEventListener(ev,stop));
+});
+$('bm').onclick=()=>{n=Math.max(0,n-1);syncUI();save();draw()};
+$('bp').onclick=()=>{n=Math.min(20,n+1);syncUI();save();draw()};
 $('clear').onclick=()=>{visible=false;draw()};
-$('reset').onclick=()=>{a=-31*Math.PI/180;r=38;n=8;defaults();visible=true;$('size').value=76;$('sizeText').textContent='76';$('bounce').value=8;$('bounceText').textContent='8';$('aim').click()};
-addEventListener('resize',()=>{fit();defaults();draw()});
-fit();defaults();draw();
+$('reset').onclick=()=>{a=-60*Math.PI/180;n=5;defaults();syncUI();visible=true;save();draw()};
+addEventListener('resize',()=>{fit();defaults();load();syncUI();draw()});
+fit();defaults();load();syncUI();draw();applyTouch();
 })();
 </script>
 </body>
